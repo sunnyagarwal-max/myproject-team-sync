@@ -19,3 +19,25 @@ We reviewed the meetingConfiguration LWC and the GoogleAuth and GoogleCalendarSe
 - Not started: replacing @track on simple fields, moving to lwc:if, debouncing search, and paging long meeting lists.
 
 **Touched:** force-app/main/default/lwc/meetingConfiguration/meetingConfiguration.js, force-app/main/default/lwc/meetingConfiguration/meetingConfiguration.html, force-app/main/default/lwc/meetingConfiguration/meetingConfiguration.css, GoogleAuth.cls, GoogleCalendarService.cls"
+Sunny Kumar Agarwal,2026-11-21T14:11:13.120Z,"**Optimisation review of meetingNotes LWC and GoogleGeminiService Apex (no code changed yet)**
+
+Reviewed the meetingNotes LWC and the 4 GoogleGeminiService Apex methods it calls. Found a security leak in getActiveUsersWithTokens, a duplicate data load on every page load, several correctness bugs, and avoidable work on every render. Changes were proposed in priority order, but none have been applied. The user hasn't yet said whether to go ahead.
+
+**Decisions**
+- Proposed priority: fix the token leak and the duplicate load first, then the correctness bugs, then rendering performance, then cleanup. This follows the order used in the meetingConfiguration handoff of 2026-11-20 (server calls first).
+- Proposed fix for the duplicate load: load once in connectedCallback. Store assignedUserName as null for unassigned tasks and have the getRecord wire only fill in the current user's name, rather than reloading the data.
+- Proposed removing the single-item instances: [{ notesList }] wrapper and using m.tasks directly. This simplifies every handler and reduces rebuilding of the nested data.
+
+**Open issues**
+- SECURITY: GoogleGeminiService.getActiveUsersWithTokens queries User.Google_Access_Token__c and returns those User records to the LWC unchanged, so every active user's Google access token is visible in the browser. Fix: return only Id and Name, or a small wrapper class. Long-term, add a filterable Has_Google_Token__c checkbox, since the long text field can't be filtered in SOQL.
+- getMeetingNotesTask is called twice on every load (connectedCallback and wiredUser). The first call runs before currentUserName is set, so unassigned tasks can briefly show 'Assign To'.
+- getActiveUsers has no LIMIT, and an empty search returns every active user on each lookup or Bulk Assign open. getActiveUsersWithTokens loads all users even for non-admins, who never see the filter. getMeetingNotesTask has no LIMIT or paging.
+- The admin checks don't match: getActiveUsersWithTokens counts the 'System Administrator' profile or Meeting_Admin, while getMeetingNotesTask checks only Meeting_Admin. A System Admin without the permission sees the 'All Users' filter but gets only their own data.
+- processAction and handleBulkApprove are each defined twice in meetingNotes.js; the later definitions replace the earlier ones.
+- handleIndividualApprove doesn't wait for processAction, shows a second success toast even when the save fails, and calls toggleStepEdit, which can put the row into edit mode.
+- Select-all selects tasks hidden by the filters, so Bulk Approve/Reject can act on tasks the user can't see (same bug as in meetingConfiguration). isAllSelected returns true when the list is empty.
+- If Meeting_Note_s_Date__c is a Date field, new Date('YYYY-MM-DD') is read as UTC and shows the previous day in US time zones. The format is also fixed to en-US.
+- Rendering: filteredReviewList is recalculated 3 times per render; each keystroke or click rebuilds the whole tree; a spinner is rendered inside each meeting block; the task search isn't debounced; meetingOptions returns a new array on every render.
+- CSS: the :host .slds-card__* rules can't reach inside lightning-card; the '.x :host button/textarea' selectors are invalid; several classes are unused; fixed heights on .scrollable-container (always 500px) and .meeting-tasks-scroll-area (240px) leave empty space.
+
+**Touched:** force-app/main/default/lwc/meetingNotes/meetingNotes.js, force-app/main/default/lwc/meetingNotes/meetingNotes.html, force-app/main/default/lwc/meetingNotes/meetingNotes.css, GoogleGeminiService.cls, User.Google_Access_Token__c, Meeting_Task__c.Meeting_Note_s_Date__c"
