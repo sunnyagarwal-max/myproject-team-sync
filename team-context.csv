@@ -41,3 +41,25 @@ Reviewed the meetingNotes LWC and the 4 GoogleGeminiService Apex methods it call
 - CSS: the :host .slds-card__* rules can't reach inside lightning-card; the '.x :host button/textarea' selectors are invalid; several classes are unused; fixed heights on .scrollable-container (always 500px) and .meeting-tasks-scroll-area (240px) leave empty space.
 
 **Touched:** force-app/main/default/lwc/meetingNotes/meetingNotes.js, force-app/main/default/lwc/meetingNotes/meetingNotes.html, force-app/main/default/lwc/meetingNotes/meetingNotes.css, GoogleGeminiService.cls, User.Google_Access_Token__c, Meeting_Task__c.Meeting_Note_s_Date__c"
+Sunny Kumar Agarwal,2026-11-21T14:28:53.849Z,"**Project-wide risk review of the Google Meet → Meeting Task app (backend Apex, security, scheduling); no code changed**
+
+Reviewed the whole project: OAuth with tokens stored on User, a calendar picker that writes Meeting_Configuration__c, and a nightly chain (Scheduler → MeetingNotesQueueable → MeetingTaskBatch) that turns 'Suggested next steps' in Gemini notes into Meeting_Task__c records, which a Flow turns into a Salesforce Task once approved. The LWC findings from the 2026-11-20 and 2026-11-21 handoffs were reused, not redone. This review covered the backend and security, where it found an exposed secret, token exposure through permissions, and a probable failure in the nightly job. A prioritised fix list was proposed, but nothing has been applied and the user has not said whether to go ahead.
+
+**Decisions**
+- Proposed priority: (1) rotate the Google client secret and move it to a Named/External Credential, (2) lock down the token fields, (3) fix the token-refresh order in GoogleAuth.getValidAccessToken. Reason: (1) is a leaked credential, (2) exposes users' Google accounts, and (3) probably stops the core feature from working most nights.
+- Proposed fix for the refresh bug: copy the GoogleCalendarService pattern (refresh in memory, make the callout, save the token after the callout) instead of adding a new design. Also remove the Test.isRunningTest() 'dummy' token shortcuts and test with HttpCalloutMock, so the bug is covered by tests.
+- For the LWC work, follow the priorities already set in the 2026-11-20 and 2026-11-21 handoffs.
+
+**Open issues**
+- SECURITY: the Google OAuth client secret is committed in plain text in Google_Token.Google_Token.md-meta.xml (a Public, unprotected custom metadata type). It must be rotated in Google Cloud and removed from source.
+- SECURITY: Meeting_PS grants read on User.Google_Access_Token__c and Google_Refresh_Token__c, and User sharing is org-wide Read, so any permission-set holder can read every connected user's refresh token via reports, the API or SOQL. The tokens are also unencrypted. Proposed fix: a Protected Custom Setting or encrypted storage that only Apex can read.
+- The drive.readonly scope gives access to the user's whole Drive, more than the feature needs.
+- BUG (probable, not yet reproduced): GoogleAuth.getValidAccessToken makes the refresh callout, then runs update User, then the queueable or batch makes another callout, which throws 'You have uncommitted work pending'. Tokens expire after about 1 hour, so this likely fails the first configuration of most nightly runs. Tests hide it because of the Test.isRunningTest() bypass.
+- Background jobs use the running (scheduling) user's Google token for every configuration, so meetings owned by other users search the wrong Drive and quietly find no notes.
+- MeetingNotesQueueable: the 'start date blank' and 'past end date' paths return before 'insert logs', so those logs are lost. The 'token blank' path returns without calling moveToNext, so the rest of the chain stops. MeetingTaskBatch: a failure to get the token returns before the errorLogs insert.
+- Note discovery depends on fixed strings: the Doc name must start with '<config Name> -' and the text must contain 'Suggested next steps'. Renaming a meeting, Gemini changing its wording, or non-English notes all produce zero tasks with no error.
+- No row limits: getActiveUsers, getMeetingNotesTask, the batch's 1000-user query, and the Calendar call (maxResults=2500, no page following).
+- Meeting_Note__c and Meeting_Task__c sharing is Public Read/Write, including external access.
+- There is no git repo yet and no LWC Jest tests.
+
+**Touched:** force-app/main/default/customMetadata/Google_Token.Google_Token.md-meta.xml, Google_Token__mdt.Client_Secret__c, GoogleAuth.cls, GoogleCalendarService.cls, GoogleGeminiService.cls, MeetingNotesQueueable.cls, MeetingTaskBatch.cls, MeetingNotesScheduler.cls, MeetingTaskHelper.cls, Meeting_PS.permissionset, User.Google_Access_Token__c, User.Google_Refresh_Token__c, Meeting_Note__c, Meeting_Task__c, Meeting_Task_After_Save_Flow"
