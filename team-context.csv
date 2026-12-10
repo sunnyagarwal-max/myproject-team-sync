@@ -176,3 +176,23 @@ Added an Account list feature: the accountList LWC (search, sortable datatable, 
 **Touched:** force-app/main/default/classes/AccountListController.cls, force-app/main/default/classes/AccountListControllerTest.cls, force-app/main/default/lwc/accountList/accountList.js, force-app/main/default/lwc/accountList/accountList.html, force-app/main/default/lwc/accountList/accountList.css, force-app/main/default/lwc/accountList/accountList.js-meta.xml
 
 **Branch:** `main`"
+Sunny Kumar Agarwal,2026-12-10T11:07:03.371Z,"**Checked the Git setup and dev → QA → main workflow against the repo; estimated how many tokens team context saves**
+
+The user asked again for a plan to connect the project to a remote Git repo with QA and dev branches. The 2026-12-02 handoffs already answered it, so the answer reused them and checked them against the repo on 2026-12-10. The repo is still connected to origin (github.com/sunnyagarwal-max/Kapil_GoogleOrg) with dev, qa and main branches. The only GitHub Action is the PR code review, which only posts comments; deploys are still manual. The user then asked how many tokens team context saves. A size-based estimate (about 4 characters per token, not measured; /context or /cost give real numbers) put this question at about 4,000 tokens with team context, against about 15,000–25,000 to work it out from the repo. No code or repo files were changed.
+
+**Decisions**
+- The 2026-12-02 handoff workflow still applies: feature/* branches from origin/dev with a PR into dev, then a PR from dev into qa and a PR from qa into main, using merge commits rather than squash, with a manual sf project deploy start after each merge.
+- Before the first dev→qa PR, merge origin/qa into dev once so the long-lived branches stop diverging.
+- When reading .claude/team-context.md, read only the handoffs whose headings match the topic instead of grepping broad keywords. A loose grep pulled in about 10 KB when only 5.4 KB was relevant; reading just the matching handoffs costs about 1,500 tokens.
+
+**Open issues**
+- CONFIRMED: the commit 'Initial commit' (00d1722) contains Google_Token.Google_Token.md-meta.xml, so the Google OAuth client secret is in the GitHub history. Rotate it in Google Cloud, move it to a Named or External Credential, and add the file to .gitignore. Deleting the file won't remove it from the history.
+- Branch drift as of 2026-12-10: origin/dev has 33 commits that origin/qa lacks; origin/qa has 1 commit that is in neither dev nor main.
+- feature/accountListStory3 does not contain all of origin/dev. Bring it up to date before opening a PR.
+- The accountList LWC and AccountListController contain bugs planted on purpose for a review exercise. Don't promote them to qa or deploy them to an org.
+- The QA org's alias is still unknown, the gh CLI is not installed, and the GitHub MCP server fails with a malformed Authorization header, so PRs have to be opened on the GitHub website.
+- Not decided yet: a GitHub Action to deploy to QA automatically when a PR merges into qa.
+
+**Touched:** .claude/team-context.md, .github/workflows/salesforce-code-review.yml, .review-deploy/deploy-gate.json, force-app/main/default/customMetadata/Google_Token.Google_Token.md-meta.xml (Google_Token__mdt.Client_Secret__c)
+
+**Branch:** `feature/accountListStory3`"
