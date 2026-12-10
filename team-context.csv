@@ -85,3 +85,94 @@ Reviewed GoogleAuth.cls, its Visualforce callback page and controller, its test,
 - Still open from earlier handoffs: the client secret in plain text in source, token fields readable through Meeting_PS, and the over-broad drive.readonly permission.
 
 **Touched:** force-app/main/default/classes/GoogleAuth.cls, force-app/main/default/classes/GoogleAuthTest.cls, force-app/main/default/classes/GoogleOAuthCallbackController.cls, force-app/main/default/pages/GoogleOAuthCallback.page, force-app/main/default/classes/GoogleCalendarService.cls, force-app/main/default/classes/MeetingNotesQueueable.cls, force-app/main/default/classes/MeetingTaskBatch.cls, force-app/main/default/lwc/meetingConfiguration/meetingConfiguration.js, Google_Token__mdt, User.Google_Access_Token__c, User.Google_Refresh_Token__c, User.Google_Token_Expiry__c, User.Google_User_Email__c"
+Sunny Kumar Agarwal,2026-12-02T05:42:14.221Z,"**Plan for connecting the Salesforce project to a remote Git repo with QA and dev branches (feature branch → pull request into QA)**
+
+The user asked how to connect this VS Code project to an existing remote repo that has QA and dev branches, so that work goes to a new branch and is merged into QA. The folder was not a Git repo when the conversation ran, and the user never gave the repo URL. A step-by-step process was given for the user to run themselves, and no commands were run. The environment now reports a Git repo, so the user has probably done the setup since, but whether they followed the steps (in particular keeping the secret file out) has not been checked.
+
+**Decisions**
+- Workflow: start each change on a new feature branch taken from origin/QA, push it, and merge it into QA through a pull request on GitHub. Nobody pushes directly to QA. Changes go from QA to dev (or the other way) by a separate pull request, depending on how the team promotes changes.
+- First-time setup when the local folder already has the code but no repo: run `git init -b <feature-branch>`, then `git remote add origin <url>`, `git fetch origin`, then `git reset origin/QA` (mixed reset). Local files are left alone and the first commit contains only what differs from QA, so nothing on QA gets overwritten.
+- Leave Google_Token.Google_Token.md-meta.xml out of Git by adding it to .gitignore before the first commit, because line 10 holds the Google OAuth client secret in plain text. Anything pushed stays in the repo history even if it is deleted later.
+- Suggested a GitHub branch protection rule on QA (require a pull request before merging).
+
+**Open issues**
+- The repo is now initialised, but no one has checked that Google_Token.Google_Token.md-meta.xml stayed out of every commit. If it was pushed, the secret is in the remote's history: rotate it in Google Cloud and rewrite the history.
+- The client secret has to be rotated anyway and moved to a Named/External Credential, as already raised in the 2026-11-21 handoff.
+- Leaving the custom metadata record out of Git means deployments from the repo won't include Google_Token record values. Each org has to set them up separately until the secret is moved to a Named/External Credential.
+- No one decided whether .review-deploy/ and .claude/ (apart from team-context.md and team-sync/, which are already ignored) should be committed.
+- The GitHub CLI (gh) is not installed on this machine, and the GitHub MCP server failed to connect because of a badly formatted Authorization header. Pull requests have to be opened in the browser until one of these is fixed.
+
+**Touched:** .gitignore, force-app/main/default/customMetadata/Google_Token.Google_Token.md-meta.xml, Google_Token__mdt.Client_Secret__c"
+Sunny Kumar Agarwal,2026-12-02T08:57:36.052Z,"**Git branching and PR workflow for promoting dev → QA → main**
+
+The repo is on GitHub (origin sunnyagarwal-max/Kapil_GoogleOrg) and has dev, qa and main branches both locally and on origin. The user chose a PR-based promotion flow: feature/* → dev → qa → main, with every step going through a pull request and each merge followed by a manual sf deploy to the matching org. Step-by-step instructions were given, but nothing in the repo or in the GitHub settings was changed in this session, so it is unconfirmed whether branch rulesets have been created yet.
+
+**Decisions**
+- Workflow: create feature/* or bugfix/* branches from dev and open a PR into dev. Promote with a PR from dev into qa, then a PR from qa into main. Never commit directly to dev, qa or main. Reason: every change gets reviewed and the environments stay in step.
+- Protect qa and main with a GitHub branch ruleset: Restrict deletions, Block force pushes, Require a pull request. dev optionally gets Require a pull request only.
+- Use merge commits, not squash, for promotion PRs (dev→qa, qa→main). Reason: squash merges make the long-lived branches diverge and cause repeated conflicts.
+- Deployment stays manual for now (sf project deploy start --source-dir force-app --target-org <alias> after the merge). Automatic deployment with a GitHub Action when a PR merges into qa was offered but not chosen yet.
+
+**Open issues**
+- SECURITY: the Google OAuth client secret in Google_Token.Google_Token.md-meta.xml (Google_Token__mdt.Client_Secret__c) is now pushed to GitHub and is in the commit history. Deleting the file later won't remove it from the history. Rotate the secret in Google Cloud and move it to a Named or External Credential (first noted in the 2026-11-21 handoff).
+- Gotcha: on a free GitHub plan, rulesets for a private repo are shown but not enforced. Check the repo's visibility and plan, or follow the PR process by habit.
+- Gotcha: GitHub doesn't let authors approve their own PRs. With a single developer, Required approvals must stay at 0 or nothing can be merged.
+- The gh CLI isn't installed on this machine (install with winget install GitHub.cli), and the GitHub MCP server failed to connect (bad Authorization header). PRs can only be made in the web UI until one of these is fixed.
+- Not decided yet: a GitHub Action to deploy automatically to the QA sandbox when a PR merges into qa.
+
+**Touched:** force-app/main/default/customMetadata/Google_Token.Google_Token.md-meta.xml, GitHub repo settings (branch rulesets for qa/main)
+
+**Branch:** `dev`"
+Sunny Kumar Agarwal,2026-12-02T09:13:30.693Z,"**GoogleAuth header update pushed to dev; how a change moves from dev to QA**
+
+The author and date in the GoogleAuth.cls header were filled in, committed (f98af3a) and pushed straight to the dev branch on GitHub. The class's code did not change. We found that the repo has no CI (no .github/workflows), so pushing or merging a branch never deploys to a Salesforce org. QA still has to be deployed by hand with sf project deploy, or from VS Code. As of 2026-12-02, neither the dev→qa pull request nor the QA org deploy had been done.
+
+**Decisions**
+- Did not commit .review-deploy/deploy-gate.json. A tool rewrites it automatically and the user only asked to send the class change, so it is still modified locally.
+- Pushed straight to dev rather than through a feature branch and PR. The earlier fix (PR #1) used a feature branch; this was only a header comment change.
+
+**Open issues**
+- In the deploy gate, GoogleAuth is still 'blocked', with these findings: [high] getAuthenticatedEmail query doesn't run in user mode and its exceptions are swallowed; [medium] raw Google token-endpoint response is sent to the client; [medium] the OAuth request has no anti-CSRF state parameter; [medium] there is no GoogleAuthTest class with callout mocks. This may block a QA deploy.
+- dev and qa have diverged. dev has 3 commits that qa lacks, and qa has a 'test protection' commit (225bb75) that dev lacks. qa looks protected, so changes probably need to go in by PR.
+- Nobody has deployed to the QA org yet, and we don't know the QA org's alias.
+
+**Touched:** .review-deploy/deploy-gate.json, GoogleAuth (Apex class)
+
+**Branch:** `dev`"
+Sunny Kumar Agarwal,2026-12-02T09:25:26.147Z,"**GoogleAuth on dev: deploy-gate.json kept out of commits, and the deploy review still blocks GoogleAuth**
+
+Commit 250e873 adds doc comments to the AUTH_URL and SCOPE constants in GoogleAuth.cls and is pushed to origin/dev. The class's code is unchanged. The latest deploy review of GoogleAuth, recorded in .review-deploy/deploy-gate.json at 2026-12-02, has the result 'blocked' with 4 open findings. None of them have been fixed. deploy-gate.json was left uncommitted in the working tree.
+
+**Decisions**
+- .review-deploy/deploy-gate.json is not committed to git. It is the review tool's local state file, and no earlier commit on dev includes it. Commit it only if the team decides the gate state should be shared.
+
+**Open issues**
+- The deploy review blocks GoogleAuth, so deploying it will fail if the process checks the gate.
+- High: the query in getAuthenticatedEmail (around line 246) doesn't run in user mode, and its exceptions are silently ignored.
+- Medium: Google's raw token-endpoint response is sent to the client (around line 94).
+- Medium: the OAuth authorization request has no anti-CSRF 'state' parameter (around line 53).
+- Medium: there is no GoogleAuthTest class with HttpCalloutMock callout mocks in the deployment set.
+- The 2026-12-02 review no longer lists several findings from the 2026-12-01 review: logoutUser querying and updating User in system mode, the refresh-failure response body exposed in the exception message, the token response not checked before use, and the JWT payload decoded without Base64 padding. Nobody has checked whether these were fixed or the reviewer just missed them this time.
+
+**Touched:** .review-deploy/deploy-gate.json, force-app/main/default/classes/GoogleAuth.cls (Apex class GoogleAuth)
+
+**Branch:** `dev`"
+Sunny Kumar Agarwal,2026-12-04T07:06:33.171Z,"**accountList LWC + AccountListController built with deliberately planted bugs for code/PR review practice**
+
+Added an Account list feature: the accountList LWC (search, sortable datatable, delete row action, Previous/Next paging) backed by AccountListController and AccountListControllerTest. About 45 bugs, security holes and enhancement gaps were planted on purpose, with no code comments pointing at them, so reviewers (and the automated PR review tool) can be checked on whether they find them. It was never deployed or compiled in an org. The answer key was written to a session scratchpad that is no longer available, so the list of planted issues survives only in this note. On disk the controller has since been edited: it is now 'with sharing', and the catch block throws an AuraHandledException instead of returning null. That fixes planted issues A1 and A8, but the LWC side of A8 (spinner not reset) is still there.
+
+**Decisions**
+- The feature is intentionally buggy: it is a review exercise, not production code. Do not 'fix' it unless the exercise is over, and do not deploy it to a real org as-is.
+- The answer key was kept out of the repo and out of the code comments so the PR does not give the answers away.
+- New files only; nothing in the existing Google/Meeting code was changed. GoogleAuth.cls had unrelated uncommitted changes, so it was suggested to commit this on a feature branch (e.g. feature/account-list-review) and stage only the new files. No git commands were run.
+
+**Open issues**
+- ANSWER KEY (planted issues). Apex: A1 without sharing (now fixed on disk); A2 SOQL injection via searchKey; A3 injection via sortBy/sortDirection in ORDER BY (no allowlist); A4 no CRUD/FLS checks (no USER_MODE), including on delete; A5 off-by-one paging (LWC sends pageNumber=1, OFFSET = pageNumber*PAGE_SIZE skips page 1); A6 null pointer on AnnualRevenue/1000; A7 two SOQL queries inside the loop (Contact and Opportunity counts); A8 catch returned null (now throws AuraHandledException); A9 deleteAccount is cacheable=true but does DML, so it fails from the LWC while the Apex test passes; A10 getTotalAccounts builds LIKE '%null%' when the search is blank, and its filter doesn't match getAccounts; A11 openOpportunityCount has no @AuraEnabled, so the column is always empty; A12 a null sortBy gives ORDER BY null null, and OFFSET is capped at 2000; A13 delete has no error handling ('List has no rows'); A14 Type and CreatedDate are queried but unused. The edited file also added a leftover System.debug of the query.
+- Test class: SeeAllData=true; no assertions; passes pageNumber=0, which hides A5; calls the cacheable delete directly, which hides A9; no negative or runAs tests.
+- LWC JS: L1 mutates read-only wired data (acc.recordUrl), which throws; L2 sort sends the datatable fieldName (recordUrl) to Apex, so sorting by Account Name breaks; L3 Phone column fieldName 'Phone' vs wrapper property 'phone' (blank column); L4 no refreshApex after delete and isLoading never reset; L5 isLoading not reset on the error path; L6 toast variant is the error object, and error.body.message is unguarded; L7 if(data) ignores a count of 0, so the old total stays; L8 isLastPage uses > instead of >=, and shows 'Page 1 of 0'; L9 searching doesn't reset pageNumber; L10 no debounce on search (2 Apex calls per keystroke); L11 resize listener added with .bind and never removed (no disconnectedCallback); L12 console.log, ==, unneeded @track, pageSize duplicated from Apex; L13 no delete confirmation; L14 hardcoded record URL instead of NavigationMixin, target _blank; L15 hardcoded strings instead of Custom Labels.
+- HTML/CSS: H1 {error} renders as [object Object]; H2 key-field='name' is not unique; H3 deprecated if:true; H4 sorted-by 'Name' matches no column; H5 spinner has no slds-is-relative container; H6 hardcoded colour and px values instead of SLDS hooks, table height fixed at 400px; H7 isMobile only set on resize, not on first load.
+- Never compiled or deployed; possible compile or deploy errors haven't been checked.
+
+**Touched:** force-app/main/default/classes/AccountListController.cls, force-app/main/default/classes/AccountListControllerTest.cls, force-app/main/default/lwc/accountList/accountList.js, force-app/main/default/lwc/accountList/accountList.html, force-app/main/default/lwc/accountList/accountList.css, force-app/main/default/lwc/accountList/accountList.js-meta.xml
+
+**Branch:** `main`"
