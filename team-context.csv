@@ -196,3 +196,25 @@ The user asked again for a plan to connect the project to a remote Git repo with
 **Touched:** .claude/team-context.md, .github/workflows/salesforce-code-review.yml, .review-deploy/deploy-gate.json, force-app/main/default/customMetadata/Google_Token.Google_Token.md-meta.xml (Google_Token__mdt.Client_Secret__c)
 
 **Branch:** `feature/accountListStory3`"
+Aradhya Gupta,2026-12-10T14:00:20.830Z,"**meetingConfiguration LWC optimisation: rechecked the 2026-11-20 and 2026-11-23 handoffs against current code; Apex changes add new issues (no code changed)**
+
+Re-answered 'how can we optimize meetingConfiguration' by reusing the 2026-11-20 meetingConfiguration handoff and the 2026-11-23 GoogleAuth correction (both by Sunny Kumar Agarwal) and checking them against the code on 2026-12-10. The LWC files are unchanged since then, so every LWC finding in those handoffs still applies. GoogleCalendarService has changed since: getMyMeetings now calls Google through the per-user Google_Calendar Named Credential and is cacheable=true, and syncMeetingsToDb makes its own Google callout to verify meetings. That adds new issues and means the earlier recurringEventId grouping fix can't be done as written. A prioritised fix list was proposed and the user was asked whether to start with the server-call and bug fixes; nothing has been applied.
+
+**Decisions**
+- Kept the 2026-11-20 priority order: cut Google/server calls first, then correctness bugs, then per-click/keystroke work, then template/CSS cleanup. Reason: Google callouts are the biggest cost and several of those fixes also fix bugs.
+- Proposed fetching past and future meetings in one getMyMeetings call and filtering on isPast in the browser, so 'Show past meetings' makes no server call.
+- Proposed that after a successful Save the LWC updates its own rows (isAlreadyInDatabase = selected) instead of calling loadMeetings again. syncMeetingsToDb already calls Google, so today one Save makes two Google callouts.
+- Proposed that Apex return a baseId field (from the existing toBaseId()) and that the LWC group meetings on it instead of on the title. This replaces the earlier proposal to group by recurringEventId, which can't work because CalendarEventWrapper has no recurringEventId field.
+- Kept the 2026-11-23 proposals: delete the LWC's handleOAuthCallback and requestAccessToken import (dead code, since the Visualforce page does the exchange), and replace the cacheable isUserAuthenticated and getAuthenticatedEmail with one uncached getAuthStatus().
+
+**Open issues**
+- NEW BUG RISK: GoogleCalendarService.getMyMeetings is @AuraEnabled(cacheable=true) but the LWC calls it imperatively. After Save, loadMeetings can get the cached list from before the save, so selections appear to revert. Fix: remove cacheable, or switch to @wire and use refreshApex.
+- NEW: the LWC sets seriesId from m.recurringEventId, which the Apex wrapper never returns, so seriesId is always null. Meetings are still grouped by title, so unrelated meetings with the same name get merged.
+- NEW, unconfirmed: the LWC's auth step checks User.Google_Access_Token__c (GoogleAuth.isUserAuthenticated), but meetings now load through the per-user Google_Calendar Named Credential. If the two disagree, the user can reach step 2 and then get 'Failed to load meetings', or be told to sign in while the Named Credential works. Decide which is the real source of truth.
+- Still open from 2026-11-20: Select All also selects meetings hidden by the search; the Save error toast passes the error object as the variant; handleSave validates every lightning-input, not just the date inputs; every handler rebuilds the whole groupedMeetings array; search isn't debounced; unneeded @track; deprecated if:true; console.log left in.
+- CSS/template: an invalid '//' comment in .toggle-wrapper; :host .slds-card__body has no effect; many unused classes and a duplicate .title-left-group; Logout is a <span onclick> that keyboard users can't reach; the PAST label has an inline style.
+- Applying the baseId and cacheable fixes needs Apex changes in GoogleCalendarService as well as LWC changes.
+
+**Touched:** force-app/main/default/lwc/meetingConfiguration/meetingConfiguration.js, force-app/main/default/lwc/meetingConfiguration/meetingConfiguration.html, force-app/main/default/lwc/meetingConfiguration/meetingConfiguration.css, GoogleCalendarService.cls (getMyMeetings, syncMeetingsToDb, CalendarEventWrapper, toBaseId), GoogleAuth.cls (isUserAuthenticated, getAuthenticatedEmail), Google_Calendar Named Credential, User.Google_Access_Token__c
+
+**Branch:** `feature/accountListStory3`"
