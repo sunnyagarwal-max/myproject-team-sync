@@ -244,3 +244,25 @@ Re-ran the project-wide risk review by reusing the 2026-11-21 handoff (Sunny Kum
 **Touched:** force-app/main/default/classes/GoogleAuth.cls, force-app/main/default/classes/GoogleAuthTest.cls, force-app/main/default/classes/MeetingNotesQueueable.cls, force-app/main/default/classes/MeetingTaskBatch.cls, force-app/main/default/classes/GoogleGeminiService.cls, force-app/main/default/classes/GoogleCalendarService.cls, force-app/main/default/classes/GoogleOAuthCallbackController.cls, force-app/main/default/pages/GoogleOAuthCallback.page, force-app/main/default/customMetadata/Google_Token.Google_Token.md-meta.xml (Client_Secret__c), force-app/main/default/permissionsets/Meeting_PS.permissionset-meta.xml, force-app/main/default/permissionsets/Video_Meeting_PS.permissionset-meta.xml, force-app/main/default/flows/Meeting_Task_After_Save_Flow.flow-meta.xml, .forceignore, .review-deploy/deploy-gate.json, User.Google_Access_Token__c, User.Google_Refresh_Token__c, Meeting_Configuration__c.Name, Meeting_Task__c, Named Credentials Google_Token and Google_Calendar, External Credential Google_OAuth
 
 **Branch:** `feature/accountListStory3`"
+Sunny Kumar Agarwal,2026-12-10T14:45:44.117Z,"**contactList LWC + ContactListController added (same features as accountList, but written correctly)**
+
+Added a Contact list feature as a separate LWC (contactList) with its own Apex (ContactListController, ContactListControllerTest). It has search on name, email and account name, sorting on six columns, delete with a confirmation dialog, and Previous/Next paging of 10 per page. The features copy accountList, but none of accountList's planted review-exercise bugs were copied. It was never compiled, linted or deployed: ESLint is not installed in the repo, and a validate-only deploy to kapil_GoogleOrg was offered but the user has not answered.
+
+**Decisions**
+- Did not copy accountList's code. Per the 2026-12-04 handoff it holds about 45 bugs planted on purpose, so contactList is a clean version of the same features. That makes it a useful 'correct' reference when checking the accountList answer key.
+- Apex uses Database.queryWithBinds and countQueryWithBinds with AccessLevel.USER_MODE, and Database.delete in USER_MODE. The search text is a bind variable, so it is not escaped with escapeSingleQuotes. Escaping would break searches like O'Brien.
+- Sorting goes through an allowlist map (name, email, phone, title, accountName, ownerName) and falls back to Name. The LWC maps datatable fieldNames (recordUrl, accountUrl) to these sort keys. ORDER BY adds NULLS LAST and Id so paging stays stable.
+- getContacts returns one ContactPage {records, totalRecords, pageSize}, not a separate count method, so the count and the list always use the same filter and it costs one wire call. Pages start at 1, and OFFSET is capped at 2000 (the SOQL limit).
+- deleteContact is not cacheable, checks that the Id is a Contact, and the LWC calls refreshApex afterwards. Wired data is copied into new row objects, never changed in place.
+- Left out accountList's mobile 'rotate your device' hint.
+
+**Open issues**
+- Never compiled, linted or test-run. A validate-only deploy to the kapil_GoogleOrg alias was offered but not run. ESLint is not installed locally (npx refused to download it).
+- The test userWithoutContactAccessCannotRead needs the standard 'Minimum Access - Salesforce' profile. It fails in orgs that don't have that profile.
+- Not covered by any permission set: users need Apex class access to ContactListController granted separately.
+- The new files are not in the claude-review-deploy gate block in .forceignore, so a normal deploy includes them. The gate may add them automatically after a review.
+- Not committed. The branch also has unrelated uncommitted changes to .forceignore and .review-deploy/deploy-gate.json, so stage only the contactList files.
+
+**Touched:** force-app/main/default/classes/ContactListController.cls, force-app/main/default/classes/ContactListController.cls-meta.xml, force-app/main/default/classes/ContactListControllerTest.cls, force-app/main/default/classes/ContactListControllerTest.cls-meta.xml, force-app/main/default/lwc/contactList/contactList.js, force-app/main/default/lwc/contactList/contactList.html, force-app/main/default/lwc/contactList/contactList.css, force-app/main/default/lwc/contactList/contactList.js-meta.xml
+
+**Branch:** `feature/accountListStory3`"
