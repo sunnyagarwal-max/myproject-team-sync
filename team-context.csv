@@ -266,3 +266,22 @@ Added a Contact list feature as a separate LWC (contactList) with its own Apex (
 **Touched:** force-app/main/default/classes/ContactListController.cls, force-app/main/default/classes/ContactListController.cls-meta.xml, force-app/main/default/classes/ContactListControllerTest.cls, force-app/main/default/classes/ContactListControllerTest.cls-meta.xml, force-app/main/default/lwc/contactList/contactList.js, force-app/main/default/lwc/contactList/contactList.html, force-app/main/default/lwc/contactList/contactList.css, force-app/main/default/lwc/contactList/contactList.js-meta.xml
 
 **Branch:** `feature/accountListStory3`"
+Sunny Kumar Agarwal,2026-12-11T05:40:00.636Z,"**AccountListController optimization plan proposed; class left unchanged because it is still a planted-bug review exercise**
+
+Sunny asked how to optimize AccountListController. The answer reused the 2026-12-04 handoff (Sunny Kumar Agarwal), which holds the answer key for the planted bugs, and checked it against the code on 2026-12-11. A1 (without sharing) and A8 (catch returned null) are fixed on disk. All other planted Apex issues (A2-A7, A9-A14) and the leftover System.debug of the query are still there. A rewrite was proposed but not applied, and no code was changed.
+
+**Decisions**
+- Nothing was changed, following the 2026-12-04 decision not to fix the class until the review exercise is over.
+- Proposed fix for the queries inside the loop (A7): replace the per-row COUNT() queries with two grouped queries for the whole page (Contact and open Opportunity, grouped by AccountId). This cuts a 10-row page from 21 queries to 3.
+- Proposed approach for the search and sort issues: run the query with bind variables in user mode, check sortBy against an allowlist with ASC as the default, and add Id as a tie-breaker so paging stays stable. Use WITH USER_MODE on the count queries and delete in user mode.
+- Proposed paging fix: OFFSET = (page - 1) * PAGE_SIZE, because the LWC starts at pageNumber = 1. If more than 2,000 rows are possible, switch to keyset paging because OFFSET stops working past 2,000.
+- Optional: return { records, total } from one method instead of calling getTotalAccounts separately, so the count uses the same filter and needs one fewer Apex call.
+
+**Open issues**
+- As of 2026-12-11 these planted issues are still in the code: A2-A7 and A9-A14, plus the System.debug of the query on line 19. deleteAccount still has cacheable=true, so it fails when the LWC calls it.
+- The test class still uses SeeAllData=true, has no assertions and passes pageNumber=0, so it would not catch the proposed fixes. It needs its own test data, runAs tests and negative cases.
+- Waiting on Sunny to say the review exercise is over before applying the rewrite.
+
+**Touched:** force-app/main/default/classes/AccountListController.cls, force-app/main/default/classes/AccountListControllerTest.cls, force-app/main/default/lwc/accountList/accountList.js
+
+**Branch:** `feature/accountListStory3`"
